@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>e-IC Portal — Zakup Biletów, Mapa Live i Ekran PIS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+    <style>
+        :root {
+            --ic-navy: #002a5c;
+            --ic-blue: #004ea2;
+            --ic-blue-light: #e8f1fb;
+            --ic-orange: #ff6b00;
+            --ic-green: #00a859;
+            --ic-red: #dc2626;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --border: #cbd5e1;
+            --text: #0f172a;
+            --muted: #475569;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: var(--bg); color: var(--text); font-family: var(--font-sans); min-height: 100vh; padding-bottom: 40px; }
+        .topbar { background: var(--ic-navy); color: #fff; padding: 12px 16px; box-shadow: 0 2px 12px rgba(0,0,0,0.2); position: sticky; top: 0; z-index: 1000; }
+        .topbar-inner { max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+        .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+        .brand-badge { background: var(--ic-orange); color: #fff; font-family: var(--font-mono); font-size: 13px; padding: 4px 8px; border-radius: 6px; font-weight: 800; }
+        .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+        .nav-tab { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 7px 13px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .nav-tab.active, .nav-tab:hover { background: var(--ic-orange); border-color: var(--ic-orange); }
+        .container { max-width: 1100px; margin: 20px auto 0; padding: 0 14px; display: flex; flex-direction: column; gap: 18px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); }
+        .card-title { font-size: 18px; font-weight: 800; color: var(--ic-navy); margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .live-pill { display: inline-flex; align-items: center; gap: 6px; background: #dcfce7; color: #166534; font-size: 11.5px; font-weight: 800; padding: 4px 10px; border-radius: 999px; text-transform: uppercase; }
+        .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ic-green); animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        @media (max-width: 720px) { .grid-3, .grid-4 { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 480px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+        .field { display: flex; flex-direction: column; gap: 5px; }
+        label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+        input, select { border: 1.5px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: var(--font-sans); color: var(--text); background: #fff; outline: none; width: 100%; }
+        input:focus, select:focus { border-color: var(--ic-blue); }
+        .btn { background: var(--ic-orange); color: #fff; border: none; border-radius: 9px; padding: 11px 18px; font-size: 14px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+        .btn:hover { filter: brightness(0.95); }
+        .btn-blue { background: var(--ic-blue); }
+        .btn-green { background: var(--ic-green); }
+        .btn-red { background: var(--ic-red); }
+        .btn-outline { background: #fff; color: var(--ic-navy); border: 1.5px solid var(--border); }
+        .btn-sm { padding: 7px 12px; font-size: 12.5px; }
+        .train-item { border: 1.5px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; background: #fff; margin-bottom: 12px; }
+        .train-badge { background: var(--ic-navy); color: #fff; font-family: var(--font-mono); font-weight: 800; font-size: 14px; padding: 5px 10px; border-radius: 6px; display: inline-block; margin-bottom: 6px; }
+        .train-route { font-size: 16px; font-weight: 800; color: var(--text); }
+        .train-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+        .train-price-box { text-align: right; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+        .price-val { font-family: var(--font-mono); font-size: 20px; font-weight: 800; color: var(--ic-navy); }
+        .pax-row { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; display: grid; grid-template-columns: 1.2fr 1.2fr 1fr auto; gap: 10px; align-items: end; }
+        @media (max-width: 720px) { .pax-row { grid-template-columns: 1fr; } }
+
+        /* Układ 5 miejsc: 1 po lewej u góry, jedno niżej, po prawej 3 miejsca */
+        .wagon-wrap { background: #f8fafc; border: 2px solid var(--ic-navy); border-radius: 16px; padding: 18px; max-width: 560px; margin: 0 auto; }
+        .wagon-legend { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-bottom: 14px; font-size: 12px; font-weight: 600; }
+        .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+        .leg-box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #64748b; }
+        .seat-layout-5 {
+            display: grid;
+            grid-template-columns: 1fr 42px 1.6fr;
+            gap: 12px;
+            align-items: stretch;
+        }
+        .seat-col-left {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+        }
+        .seat-col-right {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            align-items: center;
+        }
+        .aisle-vert {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            color: #94a3b8;
+            font-weight: 800;
+            border-left: 1px dashed #cbd5e1;
+            border-right: 1px dashed #cbd5e1;
+            border-radius: 8px;
+        }
+        .seat {
+            min-height: 64px;
+            border-radius: 10px;
+            border: 2px solid #94a3b8;
+            background: #fff;
+            font-family: var(--font-mono);
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--ic-navy);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+        .seat small { font-family: var(--font-sans); font-size: 10px; font-weight: 600; color: var(--muted); }
+        .seat.selected { background: var(--ic-orange); border-color: var(--ic-orange); color: #fff; }
+        .seat.selected small { color: #fff7ed; }
+        .seat.taken { background: #cbd5e1; border-color: #94a3b8; color: #64748b; cursor: not-allowed; text-decoration: line-through; }
+
+        #train-map { height: 340px; width: 100%; border-radius: 12px; border: 1px solid var(--border); z-index: 1; }
+        .ticket-card { background: #fff; border: 2px solid var(--ic-navy); border-top: 8px solid var(--ic-green); border-radius: 16px; padding: 22px; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+        .qr-frame { width: 240px; height: 240px; margin: 0 auto; padding: 12px; background: #fff; border: 2px solid #000; border-radius: 10px; display: grid; place-items: center; }
+        .qr-frame img { width: 212px; height: 212px; display: block; }
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .info-box { background: #f1f5f9; padding: 10px 12px; border-radius: 8px; }
+        .info-box.full { grid-column: 1 / -1; }
+        .info-label { font-size: 10.5px; text-transform: uppercase; font-weight: 800; color: var(--muted); }
+        .info-val { font-family: var(--font-mono); font-size: 15px; font-weight: 800; color: var(--ic-navy); margin-top: 2px; word-break: break-word; }
+        .hidden { display: none !important; }
+        .step-pills { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+        .step-pill { font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: #e2e8f0; color: #475569; }
+        .step-pill.active { background: var(--ic-navy); color: #fff; }
+        .alert-info { background: var(--ic-blue-light); border: 1px solid #93c5fd; color: var(--ic-navy); padding: 11px 14px; border-radius: 9px; font-size: 13px; line-height: 1.45; }
+        .alert-ok { background: #dcfce7; border: 1px solid #86efac; color: #166534; padding: 11px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+        th { background: #f8fafc; font-weight: 800; color: var(--ic-navy); text-transform: uppercase; font-size: 11px; }
+        .pis-wagons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+        .pis-w { background: var(--ic-navy); color: #fff; font-family: var(--font-mono); font-weight: 800; padding: 8px 14px; border-radius: 8px; font-size: 13px; }
+
+        .pis-dock {
+            background: #071933;
+            color: #fff;
+            border: 2px solid #1e3a5f;
+            border-top: 5px solid var(--ic-orange);
+            border-radius: 16px;
+            padding: 16px 18px;
+            box-shadow: 0 10px 28px rgba(0, 26, 61, 0.22);
+        }
+        .pis-dock-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px solid rgba(255,255,255,0.14);
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+        }
+        .pis-dock-train { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .pis-dock-no { background: var(--ic-orange); color: #fff; font-family: var(--font-mono); font-weight: 800; font-size: 18px; padding: 6px 12px; border-radius: 8px; }
+        .pis-dock-route { font-size: 18px; font-weight: 800; }
+        .pis-dock-sub { font-size: 13px; color: #cbd5e1; font-family: var(--font-mono); }
+        .pis-dock-status { font-size: 12px; font-family: var(--font-mono); color: #86efac; font-weight: 700; }
+        .pis-dock .field label { color: #94a3b8; }
+        .pis-dock input { background: #0f294d; color: #fff; border-color: #2b4c7e; padding: 8px 10px; font-size: 13px; }
+        .pis-dock input:focus { border-color: var(--ic-orange); }
+        .pis-dock-wagons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+        .pis-dock-w { background: #0f294d; border: 1px solid #38bdf8; color: #e0f2fe; font-family: var(--font-mono); font-size: 12.5px; font-weight: 800; padding: 6px 12px; border-radius: 7px; }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <span class="brand-badge">e-IC</span>
+                <span>Portal Biletowy</span>
+            </div>
+            <nav class="nav-tabs" id="main-nav">
+                <button class="nav-tab active" data-view="view-buy">Kup bilet</button>
+                <button class="nav-tab" data-view="view-map">Mapa na żywo</button>
+                <button class="nav-tab" data-view="view-conductor">Bilety i ustawienia</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <section id="view-ticket-scan" class="hidden">
+            <div class="ticket-card">
+                <div class="live-pill" style="align-self:flex-start;"><span class="live-dot"></span> Bilet ważny · Odczytano</div>
+                <div style="font-size:24px;font-weight:800;color:var(--ic-navy);" id="sc-name">—</div>
+                <div class="info-grid">
+                    <div class="info-box"><div class="info-label">Pociąg</div><div class="info-val" id="sc-train">—</div></div>
+                    <div class="info-box"><div class="info-label">Nr biletu</div><div class="info-val" id="sc-id">—</div></div>
+                    <div class="info-box full"><div class="info-label">Relacja</div><div class="info-val" id="sc-route">—</div></div>
+                    <div class="info-box"><div class="info-label">Wagon / Miejsce</div><div class="info-val" id="sc-seat">—</div></div>
+                    <div class="info-box"><div class="info-label">Kwota</div><div class="info-val" id="sc-price">—</div></div>
+                    <div class="info-box full"><div class="info-label">Data i e-mail</div><div class="info-val" id="sc-meta">—</div></div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button class="btn btn-blue" style="flex:1;" onclick="switchView('view-map')">Zobacz pociąg na mapie</button>
+                    <button class="btn btn-outline" onclick="location.href=location.origin+location.pathname">Kup bilet</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-buy">
+            <div class="card">
+                <div class="card-title">
+                    <span>Wyszukaj połączenie</span>
+                    <span class="live-pill" id="cloud-status"><span class="live-dot"></span> Firebase LIVE</span>
+                </div>
+                <div class="grid-4">
+                    <div class="field"><label for="s-from">Skąd</label><input id="s-from" type="text" value="Kraków Główny" list="stations-list"></div>
+                    <div class="field"><label for="s-to">Dokąd</label><input id="s-to" type="text" value="Łódź Fabryczna" list="stations-list"></div>
+                    <div class="field"><label for="s-date">Data wyjazdu</label><input id="s-date" type="date" value="2027-01-01"></div>
+                    <div class="field" style="justify-content:flex-end;"><button class="btn" id="btn-search">Szukaj pociągu</button></div>
+                </div>
+                <datalist id="stations-list">
+                    <option value="Kraków Główny"></option>
+                    <option value="Łódź Fabryczna"></option>
+                    <option value="Warszawa Centralna"></option>
+                    <option value="Gdańsk Główny"></option>
+                    <option value="Wrocław Główny"></option>
+                    <option value="Poznań Główny"></option>
+                    <option value="Katowice"></option>
+                </datalist>
+            </div>
+
+            <div class="card" id="buy-step-1" style="margin-top:16px;">
+                <div class="step-pills">
+                    <span class="step-pill active">1. Wybierz pociąg</span>
+                    <span class="step-pill">2. Pasażerowie i ulgi</span>
+                    <span class="step-pill">3. Wybierz miejsca</span>
+                    <span class="step-pill">4. Bilet QR</span>
+                </div>
+                <div id="trains-results"></div>
+            </div>
+
+            <div class="card hidden" id="buy-step-2" style="margin-top:16px;">
+                <div class="step-pills">
+                    <span class="step-pill">1. Wybierz pociąg</span>
+                    <span class="step-pill active">2. Pasażerowie i ulgi</span>
+                    <span class="step-pill">3. Wybierz miejsca</span>
+                    <span class="step-pill">4. Bilet QR</span>
+                </div>
+                <div class="alert-info" id="selected-train-summary" style="margin-bottom:14px;"></div>
+                <div id="pax-container"></div>
+                <button class="btn btn-outline btn-sm" id="btn-add-pax" style="margin:6px 0 16px;">+ Dodaj pasażera</button>
+                <div class="grid-2" style="margin-bottom:16px;">
+                    <div class="field"><label for="buyer-email">Twój e-mail</label><input id="buyer-email" type="email" placeholder="jan.kowalski@email.pl"></div>
+                    <div class="field"><label for="buyer-phone">Telefon (opcjonalnie)</label><input id="buyer-phone" type="tel" placeholder="+48 500 000 000"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <button class="btn btn-outline" id="btn-back-1">← Wróć</button>
+                    <div style="display:flex;align-items:center;gap:14px;">
+                        <strong id="price-preview" style="font-family:var(--font-mono);font-size:18px;color:var(--ic-navy);">0,00 zł</strong>
+                        <button class="btn" id="btn-to-seats">Wybierz miejsca →</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card hidden" id="buy-step-3" style="margin-top:16px;">
+                <div class="step-pills">
+                    <span class="step-pill">1. Wybierz pociąg</span>
+                    <span class="step-pill">2. Pasażerowie i ulgi</span>
+                    <span class="step-pill active">3. Wybierz miejsca</span>
+                    <span class="step-pill">4. Bilet QR</span>
+                </div>
+                <div style="text-align:center;margin-bottom:12px;">
+                    <span style="font-weight:700;color:var(--ic-navy);" id="seat-instruction">Wybierz miejsce</span>
+                    <div style="margin-top:8px;">
+                        <label style="margin-right:8px;">Wagon (z ekranu PIS):</label>
+                        <select id="wagon-select" style="width:auto;display:inline-block;"></select>
+                    </div>
+                </div>
+                <div class="wagon-wrap">
+                    <div class="wagon-legend">
+                        <span class="leg-item"><span class="leg-box" style="background:#fff;"></span> Wolne</span>
+                        <span class="leg-item"><span class="leg-box" style="background:var(--ic-orange);border-color:var(--ic-orange);"></span> Wybrane</span>
+                        <span class="leg-item"><span class="leg-box" style="background:#cbd5e1;"></span> Zajęte</span>
+                    </div>
+                    <div class="seat-layout-5" id="seat-grid"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:10px;">
+                    <button class="btn btn-outline" id="btn-back-2">← Wróć</button>
+                    <button class="btn btn-green" id="btn-confirm-buy">Kup bilet i zapisz</button>
+                </div>
+            </div>
+
+            <div class="card hidden" id="buy-step-4" style="margin-top:16px;">
+                <div class="alert-ok" id="mail-status" style="margin-bottom:14px;">Bilet został zapisany w Firebase! Miejsca zostały zablokowane.</div>
+                <div class="ticket-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span class="train-badge" id="done-train">IC 31100</span>
+                        <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--muted);" id="done-id">NR: —</span>
+                    </div>
+                    <div class="qr-frame" id="done-qr"></div>
+                    <div class="info-grid">
+                        <div class="info-box full"><div class="info-label">Pasażerowie i miejsca</div><div class="info-val" id="done-pax">—</div></div>
+                        <div class="info-box full"><div class="info-label">Relacja</div><div class="info-val" id="done-route">—</div></div>
+                        <div class="info-box"><div class="info-label">Data</div><div class="info-val" id="done-date">—</div></div>
+                        <div class="info-box"><div class="info-label">Zapłacono</div><div class="info-val" id="done-price">—</div></div>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                        <button class="btn btn-red" id="btn-cancel-bought-ticket" type="button">Anuluj ten bilet (zwolnij miejsce)</button>
+                        <button class="btn btn-blue" id="btn-send-email-bg" type="button">Wyślij bilet na e-mail (w tle)</button>
+                        <button class="btn btn-outline" type="button" onclick="switchView('view-map')">Zobacz pociąg na mapie</button>
+                        <button class="btn btn-outline" id="btn-new-ticket" type="button">Kup kolejny bilet</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-map" class="hidden">
+            <div class="card">
+                <div class="card-title">
+                    <span>Pozycja pociągu na mapie Polski</span>
+                    <span class="live-pill"><span class="live-dot"></span> GPS / Live</span>
+                </div>
+                <div id="map-train-info" class="alert-info" style="margin-bottom:12px;">Ładowanie danych pociągu...</div>
+                <div id="train-map"></div>
+                <div class="pis-wagons" id="map-wagons"></div>
+            </div>
+        </section>
+
+        <section id="view-conductor" class="hidden">
+            <div class="card">
+                <div class="card-title">
+                    <span>Kupione bilety — anulowanie zwalnia miejsce</span>
+                    <button class="btn btn-outline btn-sm" id="btn-reset-seats" type="button">Wyczyść wszystkie bilety</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Nr biletu</th><th>Pasażer</th><th>Ulga</th><th>Wagon / Miejsce</th><th>E-mail</th><th>Akcja</th></tr></thead>
+                        <tbody id="sold-tickets-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px;">
+                <div class="card-title"><span>Ustawienia EmailJS (opcjonalnie)</span></div>
+                <div class="grid-3">
+                    <div class="field"><label>EmailJS Public Key</label><input id="cfg-ejs-key" placeholder="Opcjonalne"></div>
+                    <div class="field"><label>EmailJS Service ID</label><input id="cfg-ejs-service" placeholder="Opcjonalne"></div>
+                    <div class="field"><label>EmailJS Template ID</label><input id="cfg-ejs-template" placeholder="Opcjonalne"></div>
+                </div>
+                <button class="btn btn-blue btn-sm" id="btn-save-cfg" type="button" style="margin-top:12px;">Zapisz EmailJS</button>
+            </div>
+        </section>
+
+        <!-- Symulator ekranu PIS na dole — bez resetowania wpisywanych pól -->
+        <section class="pis-dock" id="pis-bottom-dock" aria-label="Symulator ekranu PIS na dole">
+            <div class="pis-dock-top">
+                <div class="pis-dock-train">
+                    <span class="pis-dock-no" id="dock-no">IC 31100</span>
+                    <div>
+                        <div class="pis-dock-route" id="dock-route">Kraków Główny → Łódź Fabryczna</div>
+                        <div class="pis-dock-sub" id="dock-meta">Odjazd 12:15 · Przyjazd 15:40 · Stacja: Kraków Główny · Opóźnienie: 0 min · Cena: 69 zł</div>
+                    </div>
+                </div>
+                <div class="pis-dock-status" id="dock-sync-status">GOTOWE (pisz swobodnie)</div>
+            </div>
+
+            <div class="grid-4">
+                <div class="field"><label for="c-train-no">Numer pociągu</label><input id="c-train-no" value="IC 31100"></div>
+                <div class="field"><label for="c-from">Skąd</label><input id="c-from" value="Kraków Główny"></div>
+                <div class="field"><label for="c-to">Dokąd</label><input id="c-to" value="Łódź Fabryczna"></div>
+                <div class="field"><label for="c-price">Cena biletu (zł)</label><input id="c-price" type="number" value="69"></div>
+            </div>
+
+            <div class="grid-4" style="margin-top:10px;">
+                <div class="field"><label for="c-dep">Odjazd</label><input id="c-dep" type="time" value="12:15"></div>
+                <div class="field"><label for="c-arr">Przyjazd</label><input id="c-arr" type="time" value="15:40"></div>
+                <div class="field"><label for="c-wagons">Liczba wagonów</label><input id="c-wagons" type="number" min="1" max="12" value="4"></div>
+                <div class="field"><label for="c-station">Aktualna stacja</label><input id="c-station" value="Kraków Główny"></div>
+            </div>
+
+            <div class="grid-3" style="margin-top:10px;align-items:end;">
+                <div class="field"><label for="c-delay">Opóźnienie (min)</label><input id="c-delay" type="number" value="0"></div>
+                <div class="field"><label for="c-progress">Postęp trasy (%)</label><input id="c-progress" type="range" min="0" max="100" value="18" style="padding:8px 0;"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn btn-green btn-sm" id="btn-save-train" type="button" style="flex:1;">Opublikuj LIVE</button>
+                </div>
+            </div>
+
+            <div class="pis-dock-wagons" id="pis-wagons-preview"></div>
+        </section>
+    </main>
+
+    <script>
+        (function () {
+            "use strict";
+
+            const FIREBASE_URL = "https://moj-pociag-pkp-default-rtdb.europe-west1.firebasedatabase.app";
+            const STATIONS = {
+                'kraków główny': [50.0684, 19.9475], 'kraków': [50.0684, 19.9475],
+                'łódź fabryczna': [51.7697, 19.4694], 'łódź': [51.7697, 19.4694],
+                'warszawa centralna': [52.2289, 21.0033], 'warszawa': [52.2289, 21.0033],
+                'gdańsk główny': [54.3563, 18.6436], 'gdańsk': [54.3563, 18.6436],
+                'wrocław główny': [51.0989, 17.0365], 'wrocław': [51.0989, 17.0365],
+                'poznań główny': [52.4021, 16.9126], 'poznań': [52.4021, 16.9126],
+                'katowice': [50.2577, 19.0174]
+            };
+            const DISCOUNTS = [
+                { id: 'normal', label: 'Normalny (0%)', mult: 1.0 },
+                { id: 'student', label: 'Student (-51%)', mult: 0.49 },
+                { id: 'child', label: 'Dziecko / Uczeń (-37%)', mult: 0.63 },
+                { id: 'senior', label: 'Senior (-30%)', mult: 0.70 },
+                { id: 'child_free', label: 'Dziecko do 4 lat (-100%)', mult: 0.0 }
+            ];
+
+            const KEY_TRAIN = 'eic_pis_train_v4';
+            const KEY_BOOK = 'eic_pis_bookings_v4';
+            const KEY_CFG = 'eic_pis_cfg_v4';
+
+            let dirtyDock = false;
+            let lastPublishedJson = '';
+            let passengers = [{ name: 'Jan Kowalski', discount: 'normal' }];
+            let selectedSeats = [];
+            let lastTicketId = null;
+            let lastTicketData = null;
+            let mapObj = null, trainMarker = null, routeLine = null;
+
+            function loadCfg() { try { return JSON.parse(localStorage.getItem(KEY_CFG) || '{}'); } catch (e) { return {}; } }
+            function getCoords(name) {
+                const k = (name || '').trim().toLowerCase();
+                for (const s in STATIONS) if (k.includes(s)) return STATIONS[s];
+                return [51.7697, 19.4694];
+            }
+            function loadTrain() {
+                try { const r = JSON.parse(localStorage.getItem(KEY_TRAIN)); if (r && r.id) return r; } catch (e) {}
+                return { id: 'IC 31100', from: 'Kraków Główny', to: 'Łódź Fabryczna', dep: '12:15', arr: '15:40', price: 69, wagons: 4, station: 'Kraków Główny', delay: 0, progress: 18 };
+            }
+            function loadBookings() { try { return JSON.parse(localStorage.getItem(KEY_BOOK) || '[]'); } catch (e) { return []; } }
+
+            function readDockTrain() {
+                return {
+                    id: document.getElementById('c-train-no').value.trim() || 'IC 31100',
+                    from: document.getElementById('c-from').value.trim() || 'Kraków Główny',
+                    to: document.getElementById('c-to').value.trim() || 'Łódź Fabryczna',
+                    dep: document.getElementById('c-dep').value || '12:15',
+                    arr: document.getElementById('c-arr').value || '15:40',
+                    price: Number(document.getElementById('c-price').value) || 69,
+                    wagons: Math.max(1, Math.min(12, Number(document.getElementById('c-wagons').value) || 4)),
+                    station: document.getElementById('c-station').value.trim() || 'Kraków Główny',
+                    delay: Number(document.getElementById('c-delay').value) || 0,
+                    progress: Number(document.getElementById('c-progress').value) || 0
+                };
+            }
+
+            function writeDockTrain(t) {
+                document.getElementById('c-train-no').value = t.id;
+                document.getElementById('c-from').value = t.from;
+                document.getElementById('c-to').value = t.to;
+                document.getElementById('c-dep').value = t.dep;
+                document.getElementById('c-arr').value = t.arr;
+                document.getElementById('c-price').value = t.price;
+                document.getElementById('c-wagons').value = t.wagons || 4;
+                document.getElementById('c-station').value = t.station;
+                document.getElementById('c-delay').value = t.delay;
+                document.getElementById('c-progress').value = t.progress;
+            }
+
+            function renderDockPreview(t) {
+                document.getElementById('dock-no').textContent = t.id;
+                document.getElementById('dock-route').textContent = `${t.from} → ${t.to}`;
+                document.getElementById('dock-meta').textContent = `Odjazd ${t.dep} · Przyjazd ${t.arr} · Stacja: ${t.station} · Opóźnienie: ${t.delay} min · Cena: ${t.price} zł`;
+                const pw = document.getElementById('pis-wagons-preview');
+                pw.innerHTML = '';
+                for (let w = 1; w <= Math.max(1, Number(t.wagons || 1)); w++) {
+                    pw.innerHTML += `<span class="pis-dock-w">Wagon ${w}</span>`;
+                }
+            }
+
+            function saveTrainToCloud(t, showAlert) {
+                const json = JSON.stringify(t);
+                localStorage.setItem(KEY_TRAIN, json);
+                lastPublishedJson = json;
+                dirtyDock = false;
+                renderDockPreview(t);
+                renderTrains();
+                if (!document.getElementById('view-map').classList.contains('hidden')) initOrUpdateMap();
+                const st = document.getElementById('dock-sync-status');
+                if (st) st.textContent = 'Wysyłanie do Firebase...';
+                fetch(FIREBASE_URL + '/train.json', {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: json
+                }).then(r => {
+                    if (!r.ok) throw new Error('HTTP');
+                    if (st) st.textContent = 'LIVE w Firebase';
+                    if (showAlert) alert('Pociąg, cena i wagony opublikowane LIVE!');
+                }).catch(() => {
+                    if (st) st.textContent = 'Błąd zapisu (sprawdź reguły DB)';
+                });
+            }
+
+            function saveBookings(list) {
+                localStorage.setItem(KEY_BOOK, JSON.stringify(list));
+                fetch(FIREBASE_URL + '/bookings.json', {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(list)
+                }).catch(() => {});
+            }
+
+            async function syncFromCloud(forceOverwriteDock) {
+                const pill = document.getElementById('cloud-status');
+                try {
+                    const [tRes, bRes] = await Promise.all([
+                        fetch(FIREBASE_URL + '/train.json'),
+                        fetch(FIREBASE_URL + '/bookings.json')
+                    ]);
+                    if (!tRes.ok || !bRes.ok) throw new Error('HTTP');
+                    const t = await tRes.json();
+                    const b = await bRes.json();
+                    if (t && t.id) {
+                        const tJson = JSON.stringify(t);
+                        localStorage.setItem(KEY_TRAIN, tJson);
+                        const activeEl = document.activeElement;
+                        const dockFocused = activeEl && document.getElementById('pis-bottom-dock').contains(activeEl);
+                        if ((forceOverwriteDock || (!dirtyDock && !dockFocused)) && tJson !== lastPublishedJson) {
+                            writeDockTrain(t);
+                            lastPublishedJson = tJson;
+                        }
+                        renderDockPreview(t);
+                    }
+                    if (Array.isArray(b)) {
+                        localStorage.setItem(KEY_BOOK, JSON.stringify(b));
+                    }
+                    if (pill) pill.innerHTML = '<span class="live-dot"></span> Firebase LIVE';
+                    renderTrains();
+                    if (!document.getElementById('view-map').classList.contains('hidden')) initOrUpdateMap();
+                    if (!document.getElementById('buy-step-3').classList.contains('hidden')) renderSeatMap();
+                    if (!document.getElementById('view-conductor').classList.contains('hidden')) renderConductor();
+                } catch (e) {
+                    if (pill) pill.textContent = 'Offline / Sprawdź reguły DB';
+                }
+            }
+
+            window.switchView = function (id) {
+                ['view-buy', 'view-map', 'view-conductor', 'view-ticket-scan'].forEach(v => document.getElementById(v).classList.add('hidden'));
+                document.getElementById(id).classList.remove('hidden');
+                document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.view === id));
+                if (id === 'view-map') initOrUpdateMap();
+                if (id === 'view-conductor') renderConductor();
+            };
+            document.querySelectorAll('.nav-tab').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('ticket')) {
+                document.getElementById('main-nav').classList.add('hidden');
+                document.getElementById('pis-bottom-dock').classList.add('hidden');
+                switchView('view-ticket-scan');
+                document.getElementById('sc-id').textContent = params.get('ticket') || '—';
+                document.getElementById('sc-name').textContent = params.get('name') || 'Pasażer';
+                document.getElementById('sc-train').textContent = params.get('train') || '—';
+                document.getElementById('sc-route').textContent = params.get('route') || '—';
+                document.getElementById('sc-seat').textContent = params.get('seat') || '—';
+                document.getElementById('sc-price').textContent = params.get('price') || '—';
+                document.getElementById('sc-meta').textContent = (params.get('date') || '') + (params.get('email') ? ' · ' + params.get('email') : '');
+                return;
+            }
+
+            function renderTrains() {
+                const t = loadTrain();
+                const takenCount = loadBookings().filter(b => b.trainId === t.id).length;
+                const box = document.getElementById('trains-results');
+                box.innerHTML = `
+                    <div class="train-item">
+                        <div>
+                            <span class="train-badge">${t.id}</span>
+                            <div class="train-route">${t.from} → ${t.to}</div>
+                            <div class="train-meta">Odjazd: <b>${t.dep}</b> · Przyjazd: <b>${t.arr}</b> · Wagony: <b>${t.wagons}</b> · Teraz: <b>${t.station}</b> · Zajęte miejsca: ${takenCount}</div>
+                        </div>
+                        <div class="train-price-box">
+                            <div class="price-val">od ${Number(t.price).toFixed(2)} zł</div>
+                            <button class="btn btn-sm" id="btn-pick-train" type="button">Wybierz pociąg</button>
+                        </div>
+                    </div>`;
+                document.getElementById('btn-pick-train').addEventListener('click', () => {
+                    selectedSeats = [];
+                    document.getElementById('buy-step-1').classList.add('hidden');
+                    document.getElementById('buy-step-2').classList.remove('hidden');
+                    document.getElementById('selected-train-summary').innerHTML = `Wybrany pociąg: <b>${t.id}</b> (${t.from} → ${t.to}), cena bazowa <b>${Number(t.price).toFixed(2)} zł</b>, liczba wagonów: <b>${t.wagons}</b>.`;
+                    renderPassengers();
+                });
+            }
+
+            document.getElementById('btn-search').addEventListener('click', () => {
+                document.getElementById('buy-step-1').classList.remove('hidden');
+                ['buy-step-2', 'buy-step-3', 'buy-step-4'].forEach(i => document.getElementById(i).classList.add('hidden'));
+                syncFromCloud(false);
+            });
+
+            function calcTotal() {
+                const t = loadTrain();
+                return passengers.reduce((s, p) => s + Number(t.price) * (DISCOUNTS.find(d => d.id === p.discount) || DISCOUNTS[0]).mult, 0);
+            }
+            function renderPassengers() {
+                const t = loadTrain();
+                const box = document.getElementById('pax-container');
+                box.innerHTML = '';
+                passengers.forEach((p, idx) => {
+                    const row = document.createElement('div');
+                    row.className = 'pax-row';
+                    row.innerHTML = `
+                        <div class="field"><label>Pasażer ${idx + 1}</label><input type="text" value="${p.name}"></div>
+                        <div class="field"><label>Ulga</label><select>${DISCOUNTS.map(d => `<option value="${d.id}" ${p.discount === d.id ? 'selected' : ''}>${d.label}</option>`).join('')}</select></div>
+                        <div class="field"><label>Cena</label><div class="rp" style="padding:10px 0;font-family:var(--font-mono);font-weight:800;color:var(--ic-navy);"></div></div>
+                        <div>${passengers.length > 1 ? '<button class="btn btn-outline btn-sm" type="button">Usuń</button>' : ''}</div>`;
+                    const inp = row.querySelector('input'), sel = row.querySelector('select'), rp = row.querySelector('.rp');
+                    const upd = () => {
+                        rp.textContent = (Number(t.price) * (DISCOUNTS.find(d => d.id === sel.value) || DISCOUNTS[0]).mult).toFixed(2) + ' zł';
+                        document.getElementById('price-preview').textContent = calcTotal().toFixed(2) + ' zł';
+                    };
+                    inp.addEventListener('input', () => passengers[idx].name = inp.value);
+                    sel.addEventListener('change', () => { passengers[idx].discount = sel.value; upd(); });
+                    const db = row.querySelector('button');
+                    if (db) db.addEventListener('click', () => { passengers.splice(idx, 1); renderPassengers(); });
+                    upd();
+                    box.appendChild(row);
+                });
+            }
+            document.getElementById('btn-add-pax').addEventListener('click', () => { passengers.push({ name: 'Pasażer ' + (passengers.length + 1), discount: 'normal' }); renderPassengers(); });
+            document.getElementById('btn-back-1').addEventListener('click', () => { document.getElementById('buy-step-2').classList.add('hidden'); document.getElementById('buy-step-1').classList.remove('hidden'); });
+            document.getElementById('btn-to-seats').addEventListener('click', async () => {
+                await syncFromCloud(false);
+                const t = loadTrain();
+                const sel = document.getElementById('wagon-select');
+                sel.innerHTML = '';
+                for (let w = 1; w <= Math.max(1, Number(t.wagons || 1)); w++) {
+                    const o = document.createElement('option');
+                    o.value = w; o.textContent = 'Wagon ' + w;
+                    sel.appendChild(o);
+                }
+                selectedSeats = [];
+                document.getElementById('buy-step-2').classList.add('hidden');
+                document.getElementById('buy-step-3').classList.remove('hidden');
+                renderSeatMap();
+            });
+
+            // Układ 5 miejsc: 1 po lewej u góry (nr 1), 2 po lewej niżej (nr 2), po prawej 3 miejsca (nr 3, 4, 5)
+            function renderSeatMap() {
+                const t = loadTrain();
+                const wagon = document.getElementById('wagon-select').value;
+                const taken = loadBookings().filter(b => b.trainId === t.id && String(b.wagon) === String(wagon)).map(b => Number(b.seat));
+                const grid = document.getElementById('seat-grid');
+                grid.innerHTML = '';
+                document.getElementById('seat-instruction').textContent = `Wybierz ${passengers.length} miejsc(e) z 5 — wybrane: ${selectedSeats.length}/${passengers.length}`;
+
+                function makeSeatBtn(num, label) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'seat';
+                    b.innerHTML = `<span>${num}</span><small>${label}</small>`;
+                    if (taken.includes(num)) { b.classList.add('taken'); b.disabled = true; }
+                    else if (selectedSeats.includes(num)) b.classList.add('selected');
+                    b.addEventListener('click', () => {
+                        if (selectedSeats.includes(num)) selectedSeats = selectedSeats.filter(x => x !== num);
+                        else { if (selectedSeats.length >= passengers.length) selectedSeats.shift(); selectedSeats.push(num); }
+                        renderSeatMap();
+                    });
+                    return b;
+                }
+
+                const leftCol = document.createElement('div');
+                leftCol.className = 'seat-col-left';
+                leftCol.appendChild(makeSeatBtn(1, 'Lewo góra'));
+                leftCol.appendChild(makeSeatBtn(2, 'Lewo dół'));
+
+                const aisle = document.createElement('div');
+                aisle.className = 'aisle-vert';
+                aisle.textContent = '↕';
+
+                const rightCol = document.createElement('div');
+                rightCol.className = 'seat-col-right';
+                rightCol.appendChild(makeSeatBtn(3, 'Prawo 1'));
+                rightCol.appendChild(makeSeatBtn(4, 'Prawo 2'));
+                rightCol.appendChild(makeSeatBtn(5, 'Prawo 3'));
+
+                grid.appendChild(leftCol);
+                grid.appendChild(aisle);
+                grid.appendChild(rightCol);
+            }
+            document.getElementById('wagon-select').addEventListener('change', () => { selectedSeats = []; renderSeatMap(); });
+            document.getElementById('btn-back-2').addEventListener('click', () => { document.getElementById('buy-step-3').classList.add('hidden'); document.getElementById('buy-step-2').classList.remove('hidden'); });
+
+            async function sendEmailBackground(ticket) {
+                const status = document.getElementById('mail-status');
+                const cfg = loadCfg();
+                if (!cfg.ejsKey || !cfg.ejsService || !cfg.ejsTemplate || !ticket.email) {
+                    status.textContent = 'Bilet zapisany w Firebase! Miejsca zablokowane.';
+                    return;
+                }
+                status.textContent = 'Wysyłanie biletu na e-mail...';
+                try {
+                    emailjs.init({ publicKey: cfg.ejsKey });
+                    await emailjs.send(cfg.ejsService, cfg.ejsTemplate, {
+                        to_email: ticket.email, ticket_id: ticket.id, train: ticket.train,
+                        route: ticket.route, passengers: ticket.pax, price: ticket.price, qr_url: ticket.url
+                    });
+                    status.textContent = 'Bilet zapisany i wysłany na ' + ticket.email + '!';
+                } catch (e) {
+                    status.textContent = 'Bilet zapisany w Firebase (błąd wysyłki EmailJS).';
+                }
+            }
+
+            function cancelTicketById(ticketId) {
+                const list = loadBookings().filter(b => b.ticketId !== ticketId);
+                saveBookings(list);
+                renderConductor();
+                renderTrains();
+                if (!document.getElementById('buy-step-3').classList.contains('hidden')) renderSeatMap();
+            }
+
+            document.getElementById('btn-confirm-buy').addEventListener('click', async () => {
+                if (selectedSeats.length < passengers.length) { alert('Wybierz miejsca dla wszystkich pasażerów.'); return; }
+                await syncFromCloud(false);
+                const t = loadTrain();
+                const wagon = document.getElementById('wagon-select').value;
+                const email = document.getElementById('buyer-email').value.trim();
+                const date = document.getElementById('s-date').value;
+                const ticketId = 'EIC-' + Math.floor(100000 + Math.random() * 899999);
+                const total = calcTotal().toFixed(2) + ' zł';
+
+                const bookings = loadBookings();
+                const takenNow = bookings.filter(b => b.trainId === t.id && String(b.wagon) === String(wagon)).map(b => Number(b.seat));
+                if (selectedSeats.some(s => takenNow.includes(Number(s)))) {
+                    alert('Ktoś właśnie zajął jedno z wybranych miejsc! Wybierz inne.');
+                    renderSeatMap();
+                    return;
+                }
+
+                const paxSummary = passengers.map((p, i) => {
+                    const d = DISCOUNTS.find(x => x.id === p.discount) || DISCOUNTS[0];
+                    bookings.push({ ticketId, trainId: t.id, name: p.name, discount: d.label, wagon, seat: selectedSeats[i], email, date });
+                    return `${p.name} (W${wagon}/M${selectedSeats[i]}, ${d.label})`;
+                });
+                saveBookings(bookings);
+
+                const baseUrl = window.location.origin + window.location.pathname;
+                const ticketUrl = baseUrl + '?' + new URLSearchParams({
+                    ticket: ticketId, name: passengers.map(p => p.name).join(', '), train: t.id,
+                    route: t.from + ' → ' + t.to, seat: selectedSeats.map(s => `W${wagon}/M${s}`).join(', '),
+                    price: total, date, email
+                }).toString();
+
+                lastTicketId = ticketId;
+                lastTicketData = { id: ticketId, train: t.id, route: t.from + ' → ' + t.to, pax: paxSummary.join(' · '), price: total, email, url: ticketUrl };
+
+                document.getElementById('done-train').textContent = t.id;
+                document.getElementById('done-id').textContent = 'NR: ' + ticketId;
+                document.getElementById('done-pax').textContent = lastTicketData.pax;
+                document.getElementById('done-route').textContent = lastTicketData.route;
+                document.getElementById('done-date').textContent = date;
+                document.getElementById('done-price').textContent = total;
+                document.getElementById('done-qr').innerHTML = `<img alt="Kod QR" src="https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&ecc=M&color=000000&bgcolor=ffffff&data=${encodeURIComponent(ticketUrl)}">`;
+
+                document.getElementById('buy-step-3').classList.add('hidden');
+                document.getElementById('buy-step-4').classList.remove('hidden');
+                sendEmailBackground(lastTicketData);
+            });
+
+            document.getElementById('btn-cancel-bought-ticket').addEventListener('click', () => {
+                if (!lastTicketId) return;
+                if (confirm('Anulować bilet ' + lastTicketId + ' i zwolnić miejsce?')) {
+                    cancelTicketById(lastTicketId);
+                    lastTicketId = null;
+                    alert('Bilet anulowany — miejsce jest znów wolne!');
+                    document.getElementById('buy-step-4').classList.add('hidden');
+                    document.getElementById('buy-step-1').classList.remove('hidden');
+                }
+            });
+
+            document.getElementById('btn-send-email-bg').addEventListener('click', () => { if (lastTicketData) sendEmailBackground(lastTicketData); });
+            document.getElementById('btn-new-ticket').addEventListener('click', () => { document.getElementById('buy-step-4').classList.add('hidden'); document.getElementById('buy-step-1').classList.remove('hidden'); renderTrains(); });
+
+            function initOrUpdateMap() {
+                const t = loadTrain();
+                const p1 = getCoords(t.from), p2 = getCoords(t.to);
+                const frac = Math.max(0, Math.min(1, Number(t.progress || 0) / 100));
+                const cur = [p1[0] + (p2[0] - p1[0]) * frac, p1[1] + (p2[1] - p1[1]) * frac];
+                document.getElementById('map-train-info').innerHTML = `<b>${t.id}</b>: ${t.from} → ${t.to} | Teraz: <b>${t.station}</b> (${t.progress}%) | Opóźnienie: <b>${t.delay} min</b> | Cena: <b>${t.price} zł</b>`;
+                const mw = document.getElementById('map-wagons');
+                mw.innerHTML = '';
+                for (let w = 1; w <= Math.max(1, Number(t.wagons || 1)); w++) mw.innerHTML += `<span class="pis-w">Wagon ${w}</span>`;
+                setTimeout(() => {
+                    if (!mapObj) {
+                        mapObj = L.map('train-map').setView(cur, 7);
+                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(mapObj);
+                    }
+                    if (routeLine) mapObj.removeLayer(routeLine);
+                    if (trainMarker) mapObj.removeLayer(trainMarker);
+                    routeLine = L.polyline([p1, p2], { color: '#004ea2', weight: 4, dashArray: '8,6' }).addTo(mapObj);
+                    trainMarker = L.circleMarker(cur, { radius: 10, fillColor: '#ff6b00', color: '#002a5c', weight: 3, fillOpacity: 1 }).addTo(mapObj).bindPopup(`<b>${t.id}</b><br>${t.station}`).openPopup();
+                    mapObj.invalidateSize();
+                }, 120);
+            }
+
+            function renderConductor() {
+                const cfg = loadCfg();
+                document.getElementById('cfg-ejs-key').value = cfg.ejsKey || '';
+                document.getElementById('cfg-ejs-service').value = cfg.ejsService || '';
+                document.getElementById('cfg-ejs-template').value = cfg.ejsTemplate || '';
+
+                const tbody = document.getElementById('sold-tickets-body');
+                const list = loadBookings();
+                tbody.innerHTML = list.length ? list.map(b => `
+                    <tr>
+                        <td><b>${b.ticketId}</b></td>
+                        <td>${b.name}</td>
+                        <td>${b.discount}</td>
+                        <td>W.${b.wagon} / M.${b.seat}</td>
+                        <td>${b.email || '—'}</td>
+                        <td><button class="btn btn-red btn-sm cancel-row-btn" data-id="${b.ticketId}" type="button">Anuluj</button></td>
+                    </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--muted);">Brak zapisanych biletów.</td></tr>';
+
+                tbody.querySelectorAll('.cancel-row-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const id = btn.dataset.id;
+                        if (confirm('Anulować bilet ' + id + ' i zwolnić miejsce?')) {
+                            cancelTicketById(id);
+                        }
+                    });
+                });
+            }
+
+            const dockInputs = ['c-train-no', 'c-from', 'c-to', 'c-price', 'c-dep', 'c-arr', 'c-wagons', 'c-station', 'c-delay', 'c-progress'];
+            dockInputs.forEach(id => {
+                const el = document.getElementById(id);
+                el.addEventListener('input', () => {
+                    dirtyDock = true;
+                    const t = readDockTrain();
+                    localStorage.setItem(KEY_TRAIN, JSON.stringify(t));
+                    renderDockPreview(t);
+                    renderTrains();
+                    const st = document.getElementById('dock-sync-status');
+                    if (st) st.textContent = 'ZMIENIONO (kliknij Opublikuj LIVE)';
+                });
+            });
+
+            document.getElementById('btn-save-train').addEventListener('click', () => {
+                saveTrainToCloud(readDockTrain(), true);
+            });
+            document.getElementById('btn-reset-seats').addEventListener('click', () => {
+                if (confirm('Wyczyścić wszystkie zapisane bilety?')) { saveBookings([]); renderConductor(); renderTrains(); }
+            });
+            document.getElementById('btn-save-cfg').addEventListener('click', () => {
+                localStorage.setItem(KEY_CFG, JSON.stringify({
+                    ejsKey: document.getElementById('cfg-ejs-key').value.trim(),
+                    ejsService: document.getElementById('cfg-ejs-service').value.trim(),
+                    ejsTemplate: document.getElementById('cfg-ejs-template').value.trim()
+                }));
+                alert('Ustawienia EmailJS zapisane!');
+            });
+
+            const initialTrain = loadTrain();
+            writeDockTrain(initialTrain);
+            renderDockPreview(initialTrain);
+            renderTrains();
+            syncFromCloud(true);
+            setInterval(() => syncFromCloud(false), 5000);
+        })();
+    </script>
+</body>
+</html>
